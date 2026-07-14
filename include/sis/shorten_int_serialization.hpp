@@ -4,18 +4,33 @@
 #include <cstdint>
 #include <cstring>
 #include <istream>
-#include <ostream>
+include <ostream>
 #include <stdexcept>
 
+/// Packs an unsigned integer into a variable-length byte sequence (7 data bits
+/// per byte) with the MSB (bit 7) acting as a continuation flag.
 class ShortenUInt {
+  // Current number of bytes used in the packed representation.
   uint8_t size_;
+
+  // Packed representation: for each byte, bit 7 is the continuation flag and
+  // the lower 7 bits carry payload bits.
   uint8_t data_[(8 * sizeof(uint64_t) + 6) / 7];
 
 public:
+  /// Number of bytes in the packed representation.
   uint8_t size() const noexcept { return size_; }
+
+  /// Pointer to the first packed byte.
   uint8_t const *data() const noexcept { return &data_[0]; }
 
+  /// Resets the object memory to zero (clears size_ and payload bytes).
   void reset() noexcept { std::memset(this, 0, sizeof(*this)); }
+
+  /// Encodes `val` into the packed representation.
+  ///
+  /// Uses 7 payload bits per byte and sets the MSB in each byte except the
+  /// last.
   void set(uint64_t val) noexcept {
     reset();
     size_ = (std::bit_width(val) + 6) / 7;
@@ -29,6 +44,8 @@ public:
     }
     data_[size_ - 1] &= 0b0111'1111;
   }
+
+  /// Decodes and returns the stored unsigned integer value.
   uint64_t get() const noexcept {
     uint64_t res = 0;
     for (size_t i = 0; i < size_; ++i)
@@ -36,16 +53,29 @@ public:
     return res;
   }
 
+  /// Equality comparison based on the full object representation.
   bool operator==(ShortenUInt const &n) const noexcept {
     return !std::memcmp(this, &n, sizeof(*this));
   }
+
+  /// Constructs a ShortenUInt initialized to zero.
   ShortenUInt() { set(0); }
+
+  /// Constructs a ShortenUInt initialized to `val`.
   ShortenUInt(uint64_t val) { set(val); }
 
+  /// Writes the packed representation to the stream (raw bytes).
   friend std::ostream &operator<<(std::ostream &o, ShortenUInt const &n) {
     o.write((char const *)n.data_, n.size_);
     return o;
   }
+
+  /// Reads a packed representation from the stream (raw bytes) and updates the
+  /// object.
+  ///
+  /// Stops after reading the first byte with the continuation bit (MSB)
+  /// cleared. Throws on EOF or if more bytes are read than fit the internal
+  /// buffer.
   friend std::istream &operator>>(std::istream &in, ShortenUInt &n) {
     uint8_t t;
     size_t i = 0;
