@@ -49,8 +49,7 @@ jobs:
         run: |
           cmake --build build --config ${{ matrix.build_type }} --parallel
 
-      - name: Test (if available)
+      - name: Test
         run: |
-          if [ -f build/CTestTestfile.cmake ]; then
-            ctest --test-dir build --output-on-failure
-          fi
+          chmod +x build/test || true
+          ./build/test
